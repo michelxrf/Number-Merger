@@ -196,11 +196,13 @@ namespace NumberMerge.UI
             OverlayFade.FadeOut(_overlay, _panel, () => ContinueConfirmed?.Invoke());
         }
 
-        // New Game: the saved board is discarded. No fade, the scene reloads.
+        // New Game: the saved board is discarded and the power-up uses are reset. No fade, the scene reloads.
         private void Restart()
         {
             SaveSystem.DeleteBoardState();
             SaveSystem.SaveRevives(SaveSystem.DefaultRevives);
+            SaveSystem.DeleteUndoUses();
+            SaveSystem.DeleteDestroyUses();
             SceneManager.LoadScene(GameplaySceneName);
         }
     }
