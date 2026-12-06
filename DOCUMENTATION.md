@@ -1,9 +1,9 @@
 # Number Merge — Documentação do Estado Atual
 
-> Última atualização: 2026-11-04  
+> Última atualização: 2026-12-06  
 > Projeto: `D:\Projects\Number Merger`  
 > Unity: `6000.3.10f1`  
-> Último commit incluído: `e1ac6ba undo and destroy with ads`
+> Último commit incluído: `d39238a fixed bug` (versão de build `0.8`, com uma alteração ainda não commitada em `GameOverScreen.cs`, descrita na seção 16)
 
 ## Sumário
 
@@ -59,7 +59,8 @@ Não existe cena de menu principal. O fluxo é `Splash` → `Gameplay`.
 - Fila de duas peças sempre visível: atual (centro) e próxima (canto).
 - Prévia da peça atual acompanhando a coluna escolhida durante o arraste.
 - Pontuação somando o valor resultante de cada combinação.
-- Contador de combos por jogada, com tela de resultado “NNx” no centro da tela (a partir de 3 combinações na jogada).
+- Contador de combos por jogada, com tela de resultado “NNx” no centro da tela (a partir de 2 combinações na jogada, com o asset atual).
+- Vibração ao mostrar a tela de combo, com duração crescente por combo (`Haptics`, seção 9.15).
 - Som de cada combinação em cadeia com pitch crescente, e som de combo com pitch crescente na tela de resultado.
 - Recorde persistido em `PlayerPrefs`.
 - Salvamento da partida após cada jogada válida; retomada ao abrir o jogo.
@@ -68,8 +69,8 @@ Não existe cena de menu principal. O fluxo é `Splash` → `Gameplay`.
 - Reviver: remove peças aleatórias do tabuleiro e continua a partida. Cada jogador começa com 1 reviver. Revive a partir do game over só é concedido pela recompensa do anúncio.
 - Efeito visual de pétalas e piscada vermelha nas peças removidas (reviver e Destroy).
 - Undo: desfaz a última jogada, com 5 usos por instalação (ver seção 9.17).
-- Destroy: remove peças manualmente, com 2 usos por instalação (ver seção 9.18).
-- Recarga por anúncio recompensado de Undo e Destroy, após 20 jogadas (ver seção 9.19).
+- Destroy: remove peças manualmente, com 1 uso por instalação (ver seção 9.18).
+- Recarga por anúncio recompensado de Undo e Destroy, após 30 jogadas (ver seção 9.19), com feedback visual (pétalas e pulso no botão) e sonoro.
 - Anúncio recompensado (LevelPlay) no reviver e nas recargas (ver seção 9.20).
 - Texto flutuante “+N” que sai do painel de pontuação a cada combinação (ver seção 9.21).
 - Recorde e pontuação com pulso visual ao subir, e formatação de milhar por cultura.
@@ -87,10 +88,11 @@ Não existe cena de menu principal. O fluxo é `Splash` → `Gameplay`.
 - Efeito sonoro de game over (`SfxId.GameOver`) é tocado pela `GameOverScreen`. O clipe `_gameOver` existe em `SfxLibrary.asset`, mas precisa ser conferido ao ouvir.
 - Formatos de anúncio intersticial e banner: o `AdsManager` tem só o recompensado ligado. Os outros formatos estão apenas mencionados em comentário.
 - Tipo de peça "bad tile": o campo `BadTileSprite` existe no tema, mas a mecânica não foi implementada.
+- Modo de anúncios de teste ligado por padrão (`_useTestAds` = true, vale em todas as builds). Antes de publicar, desligar (seção 9.20).
 - Teste automatizado do caminho real de toque no Editor.
 - Testes automatizados para os demais sistemas de lógica. A cobertura atual cobre geração de peças, combos, reviver, destruição, undo, recarga, localização e texto de pontuação (ver seção 13).
 - Ajuste definitivo de responsividade e orientação.
-- Inconsistência entre “Novo Jogo” (game over) e “Reinício” (pausa) sobre undo e destroy (ver seção 14).
+
 
 ## 3. Tecnologias e configuração
 
@@ -108,7 +110,8 @@ Não existe cena de menu principal. O fluxo é `Splash` → `Gameplay`.
 | Animações | LeanTween em `Assets/LeanTween` |
 | Assembly | Sem `.asmdef`; código do jogo em `Assembly-CSharp` |
 | Namespaces | `NumberMerge.Gameplay`, `NumberMerge.Managers`, `NumberMerge.Save`, `NumberMerge.UI`, `NumberMerge.Audio` |
-| Testes | 72 testes EditMode próprios da geração de peças, em `Assets/!/Tests/Editor` (Unity Test Framework) |
+| Testes | Testes EditMode próprios em `Assets/!/Tests/Editor` (Unity Test Framework), 72 deles para a geração de peças (ver seção 12) |
+| Vibração | `Haptics` (Android via `Vibrator`, duração exata; outras plataformas via `Handheld.Vibrate`, duração fixa do sistema) |
 
 Observação: a referência do CanvasScaler é retrato (`1080×1920`), mas o layout foi montado e verificado em landscape (`1920×1080`). Se o alvo final for retrato, o layout precisa ser revisto.
 
@@ -119,7 +122,7 @@ Assets/
   !/
     Audio/
       BGM/                  Música de fundo
-      SFX/                  tile click.mp3 (ainda não utilizado)
+      SFX/                  recharge.wav (som de recarga), tile click.mp3 (ainda não utilizado)
       MainMixer.mixer       AudioMixer com os grupos Music, Sfx e Ui
     Fonts/                  ShadowsIntoLight (TTF e SDF)
     Icon/                   Ícones
@@ -148,7 +151,7 @@ Assets/
       Localization/
         LanguageManager.cs
       Managers/
-        ScoreService.cs, ComboCounter.cs
+        ScoreService.cs, ComboCounter.cs, Haptics.cs
       Save/
         BoardState.cs, SaveSystem.cs
       UI/
@@ -157,7 +160,7 @@ Assets/
         GameplayScreen.cs, PauseMenu.cs, OverlayFade.cs, PieceQueueView.cs, TileTheme.cs, TileView.cs,
         ScoreFloater.cs, ScoreFloatConfig.cs (ScriptableObject), ScoreDisplayCounter.cs,
         ScorePulse.cs, ScoreFormatter.cs, AdIconTilt.cs, UiText.cs, LocalizedUiRefresher.cs,
-        LanguageSwitcher.cs, UiInputBlocker.cs
+        LanguageSwitcher.cs, UiInputBlocker.cs, PowerupRechargeFeedback.cs
     Data/
       BoardViewConfig.asset  Layout e durações de animação do tabuleiro (ScriptableObject)
     Prefabs/
@@ -228,8 +231,9 @@ AudioManager (singleton, DontDestroyOnLoad) ──► AudioMixer, SfxLibrary
 
 - **Gameplay puro:** `BoardModel`, `BoardController`, `CascadeResolver`, `MergeResolver`, `MergeMath`, `ScoreService`, `ComboCounter`, `RandomSource`, e a geração de peças: `PieceGenerator`, `PieceGenerationSettings`, `SpawnTable`, `BoardPressureCalculator`, `PieceDifficultyEvaluator`, `CandidateSelection`, `PieceGenerationDecision`. Também `ReviveSelection`, `DestroyConfig`, `RechargeConfig`, `UndoConfig`.
 - **Persistência:** `SaveSystem`, `BoardState`.
-- **Apresentação:** `GameplayScreen`, `BoardView`, `BoardViewConfig`, `PieceQueueView`, `TileView`, `TileTheme`, `ComboResultScreen`, `ComboResultConfig`, `GameOverScreen`, `PauseMenu`, `DebugScreen`, `FullscreenBackground`, `ScoreFloater`, `ScoreDisplayCounter`, `AdIconTilt`, `UiText`, `LocalizedUiRefresher`, `LanguageSwitcher`.
+- **Apresentação:** `GameplayScreen`, `BoardView`, `BoardViewConfig`, `PieceQueueView`, `TileView`, `TileTheme`, `ComboResultScreen`, `ComboResultConfig`, `GameOverScreen`, `PauseMenu`, `DebugScreen`, `FullscreenBackground`, `ScoreFloater`, `ScoreDisplayCounter`, `AdIconTilt`, `UiText`, `LocalizedUiRefresher`, `LanguageSwitcher`, `PowerupRechargeFeedback`.
 - **Áudio:** `AudioManager`, `SfxLibrary`.
+- **Vibração:** `Haptics` (chamado por `ComboResultScreen`).
 - **Anúncios:** `AdsManager`, `RewardedAdService`.
 - **Localização:** `LanguageManager`.
 - **Abertura:** `SplashScreen`.
@@ -271,14 +275,14 @@ A probabilidade de cada valor depende das peças presentes no tabuleiro:
 
 1. **Teto:** o teto é `maior peça do tabuleiro × 2^SpawnCeilingLevelOffset`, limitado a `MergeCeilingValue` (`SpawnTable.CalculateCeiling`). Nascem valores até o teto, inclusive. O padrão `SpawnCeilingLevelOffset = -1` dá metade da maior peça. `0` permite que a maior peça nasça; valores positivos permitem valores acima dela; valores negativos reduzem o teto, e um teto abaixo de 2 deixa só o `2`. Um tabuleiro vazio ignora o offset.
 2. **Candidatos:** são elegíveis todas as potências de 2 até o teto, **estejam ou não no tabuleiro**, além de outros valores presentes no tabuleiro até o teto.
-3. **Pesos:** cada valor presente no tabuleiro tem peso igual à quantidade dessa peça. Uma potência de 2 ausente do tabuleiro recebe o peso `AbsentValueWeight` (padrão 0,5, em unidades de uma peça). Com `AbsentValueWeight = 0`, só valores presentes no tabuleiro nascem, como antes.
+3. **Pesos:** cada valor presente no tabuleiro tem peso igual à quantidade dessa peça. Uma potência de 2 ausente do tabuleiro recebe o peso `AbsentValueWeight` (em unidades de uma peça; padrão do código 0,5, asset atual 2). Com `AbsentValueWeight = 0`, só valores presentes no tabuleiro nascem, como antes.
 4. **Mínimo do `2`:** o valor `2` sempre tem pelo menos **20%** de chance (`MinimumValueChance`), mesmo que não esteja no tabuleiro. Se a parcela proporcional for menor, o `2` recebe 20% e os demais dividem os 80% restantes proporcionalmente.
 5. **Caso sem alternativas:** se o `2` for o único candidato possível, ele nasce com 100%.
 
 Exemplos (teto = segunda maior peça, inclusive; pesos = contagem no tabuleiro, `AbsentValueWeight` = 0,5 para potências ausentes):
 
 - Tabuleiro com `2` ×3, `4` ×1 e `8` ×1: teto = `4`. Candidatos: `2` (peso 3) e `4` (peso 1), com `2` sempre pelo menos 20%.
-- Tabuleiro com `16` ×1 e `8` ×1: teto = `8`. Candidatos: `2` e `4` (ausentes, peso 0,5 cada) e `8` (peso 1).
+- Tabuleiro com `16` ×1 e `8` ×1: teto = `8`. Candidatos: `2` e `4` (ausentes, peso 0,5 cada no código; 2 cada no asset atual) e `8` (peso 1).
 - Tabuleiro com `4` ×2 e `2` ×1: a maior peça é `4`, então o teto é `2`. Só o `2` pode nascer (100%).
 
 #### Pressão do tabuleiro
@@ -367,17 +371,17 @@ Exemplos:
 | Combinações na jogada | Combos (contador) | Texto da tela |
 |---|---:|---|
 | 1 | 0 | não aparece |
-| 2 | 1 | não aparece (limiar padrão é 2 combos) |
+| 2 | 1 | “2x” |
 | 3 | 2 | “3x” |
 | 4 | 3 | “4x” |
 
-O texto da tela é o contador + 1, ou seja, o número de combinações da jogada. A tela só aparece se o contador for igual ou maior que `MinCombosToShow` (padrão `2`), ou seja, a partir de 3 combinações na mesma jogada.
+O texto da tela é o contador + 1, ou seja, o número de combinações da jogada. A tela só aparece se o contador for igual ou maior que `MinCombosToShow` (asset atual `1`; padrão do código `2`). Com o asset atual, a tela aparece a partir de 2 combinações na mesma jogada.
 
 **Tela de resultado (`ComboResultScreen`).** Aparece no centro da tela logo após a animação da jogada. Sequência, em tempo não escalado (funciona com o jogo pausado):
 
-1. Fade-in com escala de `StartScale` (0,5) até `EndScale` (1), `FadeInDuration` (0,5 s), com easeOutBack.
-2. Mantém-se visível por `HoldDuration` (1 s).
-3. Fade-out por `FadeOutDuration` (0,5 s).
+1. Fade-in com escala de `StartScale` (0,5) até `EndScale` (1), `FadeInDuration` (0,3 s no asset), com `FadeInEase` (easeOutBack).
+2. Mantém-se visível por `HoldDuration` (0,7 s no asset).
+3. Fade-out por `FadeOutDuration` (0,3 s no asset).
 
 Se outra jogada mostrar a tela antes do fim da anterior, a sequência atual é cancelada e a nova começa. A tela não bloqueia o input: a jogada seguinte pode começar enquanto ela ainda está visível.
 
@@ -390,11 +394,13 @@ Se outra jogada mostrar a tela antes do fim da anterior, a sequência atual é c
 
 Com os padrões, o contador 2 (3 combinações) toca em 1x, o contador 3 em 1,1x, o contador 4 em 1,2x, e assim por diante até 2x.
 
+**Vibração da tela de combo.** Junto com o som, `ComboResultScreen.Show` chama `Haptics.Vibrate` com duração `VibrationPerCombo × (contador + 1)`, ou seja, `VibrationPerCombo × multiplicador` (padrão `0,05 s`: 2x = 0,1 s, 3x = 0,15 s). Som e vibração são isolados em `try/catch`, então uma falha em um deles não impede a exibição da tela.
+
 ### Game over
 
 - Ocorre quando, após uma jogada, alguma coluna tem 8 peças.
 - A tela de game over mostra pontos e recorde e oferece dois botões:
-  - **Novo Jogo:** apaga o save da partida, restaura os revives para o padrão e recarrega a cena.
+  - **Novo Jogo:** apaga o save da partida, restaura os revives para o padrão, restaura os usos de Undo e Destroy e recarrega a cena.
   - **Reviver:** habilitado só se o jogador tiver revives e um anúncio recompensado estiver pronto. Ao assistir ao anúncio até o fim, gasta 1 revive (ver seções 9.16 e 9.20).
 - O save não é apagado em game over. Se o jogo for fechado na tela de game over, ao reabrir a partida ela volta no estado anterior à jogada que causou o game over, com a mesma peça atual.
 
@@ -429,8 +435,8 @@ Arquivo: `Assets/!/Scripts/Save/SaveSystem.cs`. Usa `PlayerPrefs`, que funciona 
 | `NumberMerge.Record` | Recorde como texto (`long`) | Ao final de cada jogada e na inicialização | Pelo overlay de debug |
 | `NumberMerge.Board` | `BoardState` em JSON | Na inicialização, ao final de cada jogada válida e ao final de cada reviver | Em “Novo Jogo”, ou quando o dado é inválido. Não é apagada em game over |
 | `NumberMerge.Revives` | Revives restantes (`int`) | Ao gastar um revive, em “Novo Jogo” e em reinício pela pausa | Pelo overlay de debug. Ausente em instalação nova: vale `1` (`SaveSystem.DefaultRevives`) |
-| `NumberMerge.UndoUses` | Usos de Undo restantes (`int`) | Ao usar Undo, e ao reiniciar pela pausa (apagada) | Pelo overlay de debug. Ausente: vale `UndoConfig.MaxUses` |
-| `NumberMerge.DestroyUses` | Usos de Destroy restantes (`int`) | Ao usar Destroy, e ao reiniciar pela pausa (apagada) | Pelo overlay de debug. Ausente: vale `DestroyConfig.MaxUses` |
+| `NumberMerge.UndoUses` | Usos de Undo restantes (`int`) | Ao usar Undo, e ao recarregar | Em “Novo Jogo” e no reinício pela pausa (apagada). Pelo overlay de debug. Ausente: vale `UndoConfig.MaxUses` |
+| `NumberMerge.DestroyUses` | Usos de Destroy restantes (`int`) | Ao usar Destroy, e ao recarregar | Em “Novo Jogo” e no reinício pela pausa (apagada). Pelo overlay de debug. Ausente: vale `DestroyConfig.MaxUses` |
 | `NumberMerge.Language` | Idioma escolhido | Ao trocar o idioma pelo botão | Não é apagada. Sem valor, usa o idioma do sistema (ver seção 9.23) |
 | `NumberMerge.Volume.<canal>` | Volume de cada canal de áudio (música, efeitos) | Ao mover o controle de volume da pausa | Não é apagada pelo jogo |
 
@@ -664,6 +670,7 @@ Arquivo: `Assets/!/Scripts/UI/GameplayScreen.cs`
 
 - Em `Awake`, carrega o jogo salvo ou inicia um novo, inicializa a `BoardView` e a fila, e salva o estado inicial.
 - Lê `Pointer.current` em `Update` e ignora o input durante animação, game over ou com o overlay de debug aberto.
+- As animações de jogada, destruição e Undo rodam em `try/finally` (`EndAnimation`): se uma delas falhar, o input é liberado e o status volta ao texto padrão, em vez de ficar em “Resolvendo...”.
 - Implementa prévia, arraste e commit.
 - Expõe `PlayColumn(int)` para inserção direta (usada também em testes manuais).
 - Atualiza pontuação e status.
@@ -685,7 +692,7 @@ Pontuação e recorde são dois `TMP_Text` separados (`_scoreText` e `_recordTex
 Arquivo: `Assets/!/Scripts/UI/GameOverScreen.cs`
 
 - Mostra um overlay com “Pontos” e “Recorde”, e recebe o número de revives restantes. O overlay abre e fecha com `OverlayFade` (fade e escala, em tempo não escalado).
-- **Novo Jogo** (`_restartButton`): apaga o save do tabuleiro, restaura os revives para `DefaultRevives` e recarrega a cena `Gameplay`. Não restaura os usos de Undo e Destroy (ao contrário do reinício pela pausa, seção 9.25; ver seção 14).
+- **Novo Jogo** (`_restartButton`): apaga o save do tabuleiro, restaura os revives para `DefaultRevives`, apaga os contadores de Undo e Destroy (que voltam ao máximo) e recarrega a cena `Gameplay`. É o mesmo efeito do reinício pela pausa (seção 9.25).
 - **Reviver** (`_continueButton`): fica habilitado só com revives > 0. Chama `TriggerContinue`, que desabilita os dois botões e faz o fade-out. Ao terminar, dispara `ContinueConfirmed`, tratado pelo `GameplayScreen`.
 - Os botões ficam desabilitados durante o fade, para que o reviver não seja disparado duas vezes.
 
@@ -721,7 +728,7 @@ Arquivo: `Assets/!/Scripts/UI/FullscreenBackground.cs`
 
 ### 9.15 Combos e cadeias
 
-Arquivos: `ComboCounter.cs`, `ComboResultScreen.cs`, `ComboResultConfig.cs`, `SfxLibrary.cs`, `AudioManager.cs`, `BoardView.cs`, `GameplayScreen.cs`
+Arquivos: `ComboCounter.cs`, `ComboResultScreen.cs`, `ComboResultConfig.cs`, `Haptics.cs`, `SfxLibrary.cs`, `AudioManager.cs`, `BoardView.cs`, `GameplayScreen.cs`
 
 **`ComboCounter`** (`Managers`, puro, sem `MonoBehaviour`):
 
@@ -735,7 +742,7 @@ Arquivos: `ComboCounter.cs`, `ComboResultScreen.cs`, `ComboResultConfig.cs`, `Sf
 **`ComboResultScreen`** (`UI`):
 
 - Campos no Inspector: `Config`, `Overlay` (objeto raiz, desativado no Awake), `CanvasGroup`, `Content` (`RectTransform` com a escala) e `CountText` (`TMP_Text`).
-- `Show(count)`: ignora se `count < MinCombosToShow`. Do contrário, define o texto como `count + 1 + "x"`, ativa o overlay, toca o som de combo e inicia a sequência.
+- `Show(count)`: ignora se `count < MinCombosToShow`. Do contrário, define o texto como `count + 1 + "x"`, ativa o overlay, inicia a sequência, toca o som de combo e vibra (ver “Vibração da tela de combo” na seção 6).
 - `SetTextColor(color)`: chamado por `GameplayScreen` com a cor do tema, junto com o texto de status e a tela de game over.
 - A sequência usa `WaitForSecondsRealtime` e `setIgnoreTimeScale(true)` no LeanTween.
 
@@ -743,14 +750,16 @@ Arquivos: `ComboCounter.cs`, `ComboResultScreen.cs`, `ComboResultConfig.cs`, `Sf
 
 | Parâmetro | Padrão | Efeito |
 |---|---:|---|
-| `FadeInDuration` | 0,5 s | Duração do fade-in e da escala de entrada. |
-| `HoldDuration` | 1 s | Tempo totalmente visível. |
-| `FadeOutDuration` | 0,5 s | Duração do fade-out. |
+| `FadeInDuration` | 0,5 s (asset: 0,3 s) | Duração do fade-in e da escala de entrada. |
+| `FadeInEase` | easeOutBack | Curva do fade-in (alpha e escala). |
+| `HoldDuration` | 1 s (asset: 0,7 s) | Tempo totalmente visível. |
+| `FadeOutDuration` | 0,5 s (asset: 0,3 s) | Duração do fade-out. |
 | `StartScale` / `EndScale` | 0,5 / 1 | Escala no início e no fim do fade-in. |
-| `MinCombosToShow` | 2 | Contador mínimo para mostrar a tela (3 combinações na jogada). |
+| `MinCombosToShow` | 2 (asset: 1) | Contador mínimo para mostrar a tela. Com o asset, a tela aparece a partir de 2 combinações na jogada. |
 | `PitchStartCount` | 3 | Primeiro contador que eleva o pitch. Mínimo 1. |
 | `ChainPitchGain` | 0,1 | Pitch somado por combo a partir de `PitchStartCount`. |
 | `MaxPitch` | 2 | Limite do pitch do som de combo. |
+| `VibrationPerCombo` | 0,05 s | Vibração por multiplicador (2x = 0,1 s). |
 
 `GetComboPitch(contador) = min(1 + max(0, contador − PitchStartCount + 1) × ChainPitchGain, MaxPitch)`.
 
@@ -850,7 +859,7 @@ Configuração (`DestroyConfig`, asset `Assets/!/Settings/DestroyConfig.asset`):
 
 | Parâmetro | Asset | Efeito |
 |---|---:|---|
-| `MaxUses` | 2 | Usos por instalação (ou após “Novo Jogo” e reinício pela pausa). |
+| `MaxUses` | 1 | Usos por instalação (ou após “Novo Jogo” e reinício pela pausa). |
 
 A quantidade de peças removidas vem de `ReviveConfig` (seção 9.16).
 
@@ -858,10 +867,11 @@ Save: `NumberMerge.DestroyUses`.
 
 ### 9.19 Recarga de Undo e Destroy
 
-Arquivos: `RechargeConfig.cs`, `GameplayScreen.cs`, `BoardState.cs`, `RechargeTests.cs`
+Arquivos: `RechargeConfig.cs`, `GameplayScreen.cs`, `PowerupRechargeFeedback.cs`, `BoardState.cs`, `RechargeTests.cs`
 
 - Quando Undo ou Destroy estão zerados, o botão mostra o ícone de anúncio no lugar do contador. Tocar nele pede um anúncio recompensado (seção 9.20).
 - Ao receber a recompensa, o contador volta ao máximo (`UndoConfig.MaxUses` ou `DestroyConfig.MaxUses`) e o jogo salva.
+- **Feedback da recarga** (`PowerupRechargeFeedback`, um componente em cada botão): depois que o anúncio fecha (incluindo a tolerância de 2 s, seção 9.20) e de `FeedbackDelay`, o botão recarregado toca `SfxId.PowerupRecharge` (`recharge.wav`), solta pétalas (`TilePetalBurst.prefab`, em forma de disco) e dá um pulso de escala (`PunchScale` até voltar a 1). A rotina é `GameplayScreen.PlayRechargeFeedback`.
 - O contador `MovesSinceRecharge` conta as inserções desde a última recarga. É compartilhado por Undo e Destroy e fica salvo em `BoardState`.
 
 Condições para oferecer a recarga:
@@ -876,7 +886,11 @@ Configuração (`RechargeConfig`, asset `Assets/!/Settings/RechargeConfig.asset`
 
 | Parâmetro | Asset | Efeito |
 |---|---:|---|
-| `MovesPerRecharge` | 20 | Inserções necessárias desde a última recarga. Mínimo 1. |
+| `MovesPerRecharge` | 20 (asset: 30) | Inserções necessárias desde a última recarga. Mínimo 1. |
+| `FeedbackDelay` | 0,25 s (asset: 0,2 s) | Espera, após o anúncio fechar, antes do feedback do botão (tempo real). |
+| `PetalEmitterScale` | 0,2 | Tamanho do emissor de pétalas em relação ao botão. |
+| `PunchScale` | 1,2 (asset: 1,25) | Escala máxima do pulso do botão. |
+| `PunchDuration` | 0,2 s | Duração total do pulso (subida e descida). |
 
 ### 9.20 Anúncios recompensados
 
@@ -885,8 +899,8 @@ Prefab: `Assets/!/Prefabs/AdsManager.prefab` (presente em `Splash` e `Gameplay`)
 
 - `AdsManager` (singleton) inicializa o LevelPlay (ironSource) com a App Key do asset e carrega o formato recompensado. Se houver uma segunda instância, ela se destrói.
 - `RewardedAdService` cuida do carregamento e da exibição. Em caso de falha no carregamento, tenta de novo com espera de 2 s, dobrando a cada falha até o máximo de 60 s.
-- Se o anúncio for fechado sem recompensa, há uma tolerância de 2 s antes de considerar o fechamento.
-- O modo de teste do SDK (`_enableTestSuite`) vale só em builds de depuração.
+- Se o anúncio for fechado sem recompensa, há uma tolerância de 2 s antes de considerar o fechamento. Se a recompensa chegar depois do fechamento, o anúncio termina na hora (`HandleRewarded`).
+- `_useTestAds` (padrão do código: `true`) pede anúncios de teste em **todas** as builds, inclusive as de release. `_enableTestSuite` (padrão `false`) só liga a suíte de teste do SDK em builds de depuração. O prefab `AdsManager.prefab` tem `_enableTestSuite` = 1 e não grava `_useTestAds`, então vale o padrão `true`. O valor é aplicado na inicialização: é preciso reiniciar o jogo depois de mudá-lo.
 - `AdIconTilt` faz o ícone de anúncio balançar e pulsar (inclinação de 10°, escala de pico 1,08, 0,6 s, a cada 3 s).
 
 Usos do anúncio no jogo:
@@ -903,7 +917,8 @@ Prefab: `Assets/!/Prefabs/UI/ScoreFloater.prefab`
 
 - A cada combinação, um “+N” sai do painel de pontuação e voa até o texto de pontuação.
 - `ScoreDisplayCounter` mantém dois valores: o exibido e os pontos em trânsito. O número na tela só sobe quando cada floater chega, então o total não “pula” antes da animação.
-- O input fica bloqueado até todos os floaters chegarem (`WaitForScoreFloaters`).
+- O input fica bloqueado até todos os floaters chegarem (`WaitForScoreFloaters`). Se algum não chegar em 3 s (`FloaterWaitTimeout`, tempo escalado), o jogo mostra a pontuação real, registra um aviso no console e ignora as chegadas atrasadas desse lote (contador `_floaterGeneration`).
+- Se o `ScoreFloater` não tiver o rótulo ou o callback de chegada falhar, o componente se destrói mesmo assim (`try/finally`).
 
 Configuração (`ScoreFloatConfig`, asset `Assets/!/Settings/ScoreFloatConfig.asset`):
 
@@ -929,6 +944,7 @@ Pasta: `Assets/!/Localization/` (Unity Localization)
 
 - Idiomas, na ordem do botão: português (Brasil), espanhol e inglês.
 - Primeira execução: usa o idioma do sistema (português → pt-BR, espanhol → es, qualquer outro → en).
+- `GameplayScreen.Awake` chama `LanguageManager.Initialize()`, então o idioma salvo vale desde o primeiro texto da cena, e não só depois de abrir o menu de pausa.
 - O botão `LanguageSwitcher` avança para o próximo idioma e salva a escolha em `NumberMerge.Language`.
 - `UiText` e `LocalizedUiRefresher` atualizam os textos da tela quando o idioma muda.
 
@@ -968,7 +984,7 @@ Objetos identificados no arquivo da cena:
 - `Title`, `ScoreText`, `RecordText`, `StatusText`
 - `QueueRoot` (com `PieceQueueView`)
 - `GameOverScreen`, com `Overlay`, `Panel`, `ScoreText`, `RecordText`, `Title` e `RestartButton`
-- Botões de **Undo** e **Destroy**, com contador ou ícone de anúncio (seções 9.17 a 9.19)
+- Botões de **Undo** e **Destroy**, com contador ou ícone de anúncio, e cada um com um `PowerupRechargeFeedback` (seções 9.17 a 9.19)
 - `PauseMenu`, com botão de pausa, overlay, sliders de música e efeitos, fechar e reiniciar (seção 9.25)
 - `LanguageSwitcher` (seção 9.23) e textos com `UiText` e `LocalizedUiRefresher`
 - `UiInputBlocker` sobre os painéis de controle (seção 9.24)
@@ -1012,9 +1028,10 @@ O caminho de input foi implementado com a API padrão do Input System, mas a sim
 | Combinação | Coroutine com interpolação smoothstep, duração `MergeDuration` (0,12s) |
 | Pop do resultado | Coroutine com interpolação, duração `PopDuration` (0,12s) |
 | Gravidade | Coroutine com interpolação smoothstep, duração `GravityDuration` (0,12s) |
-| Tela de combo | LeanTween de alpha e escala (`easeOutBack` na escala), com tempos de `ComboResultConfig` (0,5 s + 1 s + 0,5 s) |
+| Tela de combo | LeanTween de alpha e escala (`easeOutBack` na escala), com tempos de `ComboResultConfig` (asset: 0,3 s + 0,7 s + 0,3 s) |
+| Feedback de recarga (Undo/Destroy) | Pétalas (`TilePetalBurst`) e pulso de escala no botão (LeanTween, `easeOutQuad` e depois `easeInQuad`), em tempo não escalado, com `RechargeConfig` |
 
-As durações marcadas acima vêm do `BoardViewConfig`.
+As durações marcadas acima vêm do `BoardViewConfig`, salvo indicação contrária.
 
 As animações de combinação e gravidade continuam em coroutines com interpolação manual. Isso foi mantido porque o fluxo já estava estável.
 
@@ -1043,8 +1060,10 @@ As animações de combinação e gravidade continuam em coroutines com interpola
     - Splash: logo e transição automática para `Gameplay`.
     - Texto “+N” voando do painel de pontuação até o texto de pontuação, e o número só subindo na chegada.
     - Undo: desfaz a última jogada, restaura pontuação e fila, e gasta 1 uso (5 no total).
-    - Destroy: remove peças escolhidas, gasta 1 uso (2 no total), e não pode ser usado com menos de 3 peças.
-    - Recarga: com Undo ou Destroy zerados, tocar no ícone de anúncio oferece a recarga após 20 inserções.
+    - Destroy: remove peças escolhidas, gasta 1 uso (o asset atual tem 1 uso no total), e não pode ser usado com menos de 3 peças.
+    - Recarga: com Undo ou Destroy zerados, tocar no ícone de anúncio oferece a recarga após 30 inserções. Ao fechar o anúncio com recompensa, o botão recarregado solta pétalas, pulsa e toca o som de recarga.
+    - Novo Jogo (game over) e reinício pela pausa: Undo e Destroy voltam ao máximo.
+    - Combo: com 2 combinações na jogada, aparece “2x”; o som e a vibração acompanham a tela (vibração de 0,1 s em 2x, 0,15 s em 3x, em Android).
     - Reviver e recarga pedem anúncio recompensado; sem anúncio pronto, o botão fica indisponível.
     - Pausa: sliders de música e efeitos, fechar, e reiniciar (restaura revives, undo e destroy; mantém o recorde).
     - Idioma: troca pelo botão, na ordem pt-BR, es, en, com a escolha mantida após reiniciar o jogo.
@@ -1077,9 +1096,10 @@ As verificações abaixo foram feitas em 2026-10-28, com o Unity Editor conectad
 |---|---|
 | Compilação sem erros | Verificada: 0 erros, em `Assembly-CSharp` e `Assembly-CSharp-Editor` |
 | Testes EditMode da geração de peças | 72 de 72 aprovados em 2026-10-28 (assembly `Assembly-CSharp-Editor`) |
-| Testes dos recursos de 2026-10-30 a 2026-11-04 (undo, destroy, recarga, localização, pontuação) | Existem, mas não foram executados nesta atualização do documento |
-| Referências ausentes na cena | Não verificadas nesta atualização (último registro: 0, versão anterior) |
-| Referências de inspector em `Gameplay.unity` | Presentes para `AudioManager`, `BoardView` e `PieceQueueView` (verificado por leitura do YAML) |
+| Testes dos recursos de 2026-10-30 a 2026-12-06 (undo, destroy, recarga, localização, pontuação, feedback de recarga) | Existem, mas não foram executados nas atualizações do documento |
+| Conferência de valores dos assets (atualização de 2026-12-06) | Feita por leitura dos YAML: valores de `RechargeConfig`, `DestroyConfig`, `ComboResultConfig`, `PieceGenerationConfig`, `ReviveConfig`, `UndoConfig`, `ScoreFloatConfig` e `BoardViewConfig`, e referências de `Gameplay.unity` para `PowerupRechargeFeedback` |
+| Referências ausentes na cena | Não verificadas com o Unity aberto (último registro: 0, versão anterior) |
+| Referências de inspector em `Gameplay.unity` | Presentes para `AudioManager`, `BoardView`, `PieceQueueView`, `PowerupRechargeFeedback` (Undo e Destroy) e `GameplayScreen` (verificado por leitura do YAML) |
 | Toque real no Editor | Pendente de teste manual |
 
 ## 14. Limitações e próximos passos
@@ -1091,7 +1111,7 @@ As verificações abaixo foram feitas em 2026-10-28, com o Unity Editor conectad
 2. Testar toque real em dispositivo ou no Editor com mouse.
 3. Definir a orientação e a resolução alvo, e revisar o CanvasScaler.
 4. Testar um build com `Splash` e `Gameplay` (inclui o ciclo de save, game over, reinício e anúncio recompensado em dispositivo).
-5. Decidir o comportamento de “Novo Jogo” no game over. Hoje ele não restaura os usos de Undo e Destroy, mas o reinício pela pausa restaura (seções 9.11 e 9.25). Escolher um e alinhar o outro.
+5. Desligar o modo de anúncios de teste antes de publicar: `AdsManager._useTestAds` (padrão `true`, vale em todas as builds). Ver seção 9.20.
 
 ### Prioridade média
 
@@ -1099,7 +1119,7 @@ As verificações abaixo foram feitas em 2026-10-28, com o Unity Editor conectad
 7. Adicionar testes automatizados para `BoardModel`, `MergeResolver`, `CascadeResolver`, `ScoreService` e `BoardState`.
 8. Conferir o clipe de `SfxId.GameOver` (a `GameOverScreen` já o toca) e ligar os formatos intersticial e banner do `AdsManager`, se forem usados.
 9. Adicionar textos localizados para Undo e Destroy (hoje não há chaves na tabela).
-10. Rever os valores do `ReviveConfig` e do `ScoreFloatConfig`: o código e o asset têm padrões diferentes (ver seções 9.16 e 9.21). O asset é o que vale em tempo de execução.
+10. Rever os valores do `ReviveConfig`, do `ScoreFloatConfig`, do `RechargeConfig`, do `DestroyConfig`, do `ComboResultConfig` e do `AbsentValueWeight`: o código e o asset têm padrões diferentes (ver seções 9.3, 9.6, 9.16, 9.18, 9.19, 9.21 e 9.15). O asset é o que vale em tempo de execução. Ao mudar um padrão do código, o asset existente não muda sozinho.
 
 ### Prioridade baixa
 
@@ -1131,7 +1151,9 @@ As verificações abaixo foram feitas em 2026-10-28, com o Unity Editor conectad
 | `Assets/!/Scripts/UI/ComboResultScreen.cs` | Tela “NNx” no centro após a jogada |
 | `Assets/!/Scripts/UI/ComboResultConfig.cs` | ScriptableObject com tempos, limiar e pitch do combo |
 | `Assets/!/Settings/ComboResultConfig.asset` | Asset de configuração usado pelo `ComboResultScreen` |
-| `Assets/!/Scripts/Audio/SfxLibrary.cs` | Clipes dos efeitos sonoros, incluindo cadeia e combo |
+| `Assets/!/Scripts/Managers/Haptics.cs` | Vibração com duração escolhida (Android) |
+| `Assets/!/Scripts/UI/PowerupRechargeFeedback.cs` | Pétalas, som e pulso do botão de Undo/Destroy ao recarregar |
+| `Assets/!/Scripts/Audio/SfxLibrary.cs` | Clipes dos efeitos sonoros, incluindo cadeia, combo e recarga |
 | `Assets/!/Settings/SfxLibrary.asset` | Asset de efeitos sonoros |
 | `Assets/!/Tests/Editor/` | Testes EditMode da geração de peças |
 | `Assets/!/Scripts/Gameplay/RandomSource.cs` | Fonte de aleatoriedade substituível |
@@ -1187,6 +1209,22 @@ As verificações abaixo foram feitas em 2026-10-28, com o Unity Editor conectad
 ## 16. Mudanças desde a versão anterior
 
 Esta seção resume o que mudou em relação ao documento de 2026-10-23.
+
+#### Atualização de 2026-12-06
+
+Cobre os commits de `44b1573` até `d39238a`, e uma alteração ainda não commitada.
+
+- **Recarga com feedback:** ao receber a recompensa, o botão de Undo ou Destroy solta pétalas, toca `SfxId.PowerupRecharge` e pulsa. Novo componente `PowerupRechargeFeedback`. Seção 9.19.
+- **Recarga em 30 jogadas (asset):** `RechargeConfig.MovesPerRecharge` subiu de 20 para 30 no asset. Seções 6, 9.19 e 12.
+- **Destroy com 1 uso (asset):** `DestroyConfig.MaxUses` passou de 2 para 1 no asset. Seções 2, 9.18 e 12.
+- **Vibração na tela de combo:** `Haptics` vibra com duração proporcional ao multiplicador. Seções 6, 9.15 e 15.
+- **Tela de combo mais curta e com limiar menor (asset):** fade-in e fade-out de 0,3 s, hold de 0,7 s, e `MinCombosToShow` = 1. A tela aparece a partir de 2 combinações. Seções 6 e 9.15.
+- **Pontuação com tempo limite:** `WaitForScoreFloaters` desiste dos floaters após 3 s. Seção 9.21.
+- **Animações com `try/finally`:** o input é liberado mesmo se uma animação falhar. Seção 9.10.
+- **Idioma aplicado no `Awake` do jogo:** Seção 9.23.
+- **Anúncios:** `_useTestAds` (padrão `true`, vale em todas as builds) e recompensa tardia termina o anúncio na hora (`RewardedAdService`). Seção 9.20.
+- **Versão de build:** `bundleVersion` = `.8` (pasta `Builds/0.8`).
+- **Uncommitted:** “Novo Jogo” agora também apaga `NumberMerge.UndoUses` e `NumberMerge.DestroyUses`, como o reinício pela pausa. Esta é a resolução da inconsistência que estava pendente. Seções 6, 8, 9.11 e 9.25.
 
 #### Atualização de 2026-11-04
 
